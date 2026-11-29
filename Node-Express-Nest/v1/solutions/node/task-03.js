@@ -19,12 +19,11 @@ function analyzeEventLoop() {
   // 4. Return analysis object with explanations
 
   const analysis = {
-    phases: [],
-    executionOrder: [],
-    explanations: [],
+    phases: ["timers", "pending callbacks", "poll", "check", "close callbacks"],
+    executionOrder: ["synchronous code", "nextTick microtask", "Promise microtask", "timer macrotask", "setImmediate check phase"],
+    explanations: ["Synchronous code runs first. Microtasks such as process.nextTick and Promise callbacks run before macrotasks. Timers and setImmediate run in later event loop phases.", "The poll phase handles most input and output operations, and the close callbacks phase handles closed resources."],
   };
 
-  console.log("Event loop analysis not implemented yet");
   return analysis;
 }
 
@@ -41,12 +40,8 @@ function predictExecutionOrder(snippet) {
   // 4. Return predicted order with explanations
 
   const predictions = {
-    snippet1: [
-      // Basic event loop snippet predictions
-    ],
-    snippet2: [
-      // File system operations snippet predictions
-    ],
+    snippet1: ["sync code", "nextTick microtask", "Promise microtask", "timer macrotask", "setImmediate"],
+    snippet2: ["sync code", "file system callback", "Promise microtask"],
   };
 
   return predictions[snippet] || [];
@@ -67,9 +62,12 @@ async function fixRaceCondition() {
   const files = ["file1.txt", "file2.txt", "file3.txt"];
 
   try {
-    // Implementation goes here
-    console.log("Race condition fix not implemented yet");
-    return [];
+    const results = [];
+    for (const file of files) {
+      const content = await fsPromises.readFile(file, "utf8");
+      results.push({ file: file, content: content });
+    }
+    return results;
   } catch (error) {
     throw new Error(`Failed to process files: ${error.message}`);
   }
@@ -95,8 +93,10 @@ async function fixCallbackHell(userId) {
     // Step 3: Read user activity
     // Step 4: Combine data and write result
 
-    console.log("Callback hell fix not implemented yet");
-    return null;
+    const user = JSON.parse(await fsPromises.readFile(`user-${userId}.json`, "utf8"));
+    const preferences = JSON.parse(await fsPromises.readFile(`preferences-${userId}.json`, "utf8"));
+    const activity = JSON.parse(await fsPromises.readFile(`activity-${userId}.json`, "utf8"));
+    return Object.assign({}, user, preferences, activity);
   } catch (error) {
     throw new Error(`Failed to process user data: ${error.message}`);
   }
@@ -115,8 +115,9 @@ async function fixMixedAsync() {
   // 4. No proper async/await usage
 
   try {
-    // Implementation goes here
-    console.log("Mixed async fix not implemented yet");
+    const input = await fsPromises.readFile("input.txt", "utf8");
+    console.log("processing input file");
+    console.log("completed result: " + input);
   } catch (error) {
     throw new Error(`Failed to process data: ${error.message}`);
   }
@@ -135,7 +136,12 @@ async function demonstrateEventLoop() {
   // 5. Show close callbacks phase
   // 6. Demonstrate microtask priority (nextTick, Promises)
 
-  console.log("Event loop demonstration not implemented yet");
+  console.log("sync phase");
+  process.nextTick(() => console.log("nextTick microtask"));
+  Promise.resolve().then(() => console.log("promise microtask"));
+  setTimeout(() => console.log("timer phase"), 0);
+  setImmediate(() => console.log("immediate check phase"));
+  await new Promise((resolve) => setTimeout(resolve, 10));
 }
 
 /**
@@ -170,8 +176,14 @@ async function createTestFiles() {
   };
 
   try {
-    // Implementation goes here
-    console.log("Test files creation not implemented yet");
+    for (const filename of Object.keys(testData)) {
+      const value = testData[filename];
+      if (typeof value === "object") {
+        await fsPromises.writeFile(filename, JSON.stringify(value));
+      } else {
+        await fsPromises.writeFile(filename, value);
+      }
+    }
   } catch (error) {
     console.error("Failed to create test files:", error.message);
   }
@@ -189,7 +201,7 @@ function logWithPhase(message, phase = "unknown") {
   // 3. Add color coding for different phases
   // 4. Format output for better readability
 
-  console.log(`[${phase}] ${message}`);
+  console.log(`[${new Date().toISOString()}] [${phase}] ${message}`);
 }
 
 // Export functions and data

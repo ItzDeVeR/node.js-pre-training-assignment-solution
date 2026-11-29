@@ -1,0 +1,12 @@
+Node.js v1 Task 05 — Event-Driven Todo Server
+
+The server extends EventEmitter and emits events for creating, updating,
+viewing, listing and deleting todos. Invalid data and missing todos also
+produce events. Recent events are kept in memory and can be requested from
+the /events endpoint. Operation counters and daily statistics are available
+from /analytics.
+
+Run the tests from the repository root:
+  node Node-Express-Nest/v1/solutions/node/task-05-test.js
+
+The implementation is in solutions/node/task-05.js.

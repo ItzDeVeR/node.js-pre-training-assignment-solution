@@ -5,27 +5,55 @@ const { pipeline } = require("stream/promises");
 class CSVParser extends Transform {
   constructor(options = {}) {
     super({ objectMode: true });
-    // TODO: Initialize properties
-    // - this.headers = null;
-    // - this.lineNumber = 0;
-    // - this.buffer = '';
+    this.headers = null;
+    this.lineNumber = 0;
+    this.buffer = "";
   }
 
   _transform(chunk, encoding, callback) {
-    // TODO: Implement CSV parsing
-    // 1. Convert chunk to string and add to buffer
-    // 2. Split buffer by newlines
-    // 3. Keep last incomplete line in buffer
-    // 4. Process complete lines:
-    //    - First line: extract headers
-    //    - Other lines: create objects with headers as keys
-    // 5. Push objects to next stream
+    this.buffer = this.buffer + chunk.toString();
+    const lines = this.buffer.split("\n");
+    this.buffer = lines.pop();
+
+    for (const line of lines) {
+      if (line.trim() === "") continue;
+      const values = line.replace("\r", "").split(",");
+      for (let i = 0; i < values.length; i += 1) {
+        values[i] = values[i].trim();
+      }
+
+      if (!this.headers) {
+        this.headers = values;
+        continue;
+      }
+
+      const record = {};
+      this.headers.forEach((header, index) => {
+        record[header] = values[index] || "";
+      });
+      this.push(record);
+      this.lineNumber += 1;
+    }
 
     callback();
   }
 
   _flush(callback) {
-    // TODO: Process any remaining data in buffer
+    if (this.buffer.trim()) {
+      const values = this.buffer.split(",");
+      for (let i = 0; i < values.length; i += 1) {
+        values[i] = values[i].trim();
+      }
+      if (!this.headers) {
+        this.headers = values;
+      } else {
+        const record = {};
+        this.headers.forEach((header, index) => {
+          record[header] = values[index] || "";
+        });
+        this.push(record);
+      }
+    }
     callback();
   }
 }
@@ -40,14 +68,12 @@ class DataTransformer extends Transform {
   }
 
   _transform(record, encoding, callback) {
-    // TODO: Apply transformations to record
-    // 1. Capitalize name using capitalizeName()
-    // 2. Normalize email using normalizeEmail()
-    // 3. Format phone using formatPhone()
-    // 4. Standardize date using standardizeDate()
-    // 5. Capitalize city name
-    // 6. Push transformed record
-
+    record.name = capitalizeName(record.name);
+    record.email = normalizeEmail(record.email);
+    record.phone = formatPhone(record.phone);
+    record.birthdate = standardizeDate(record.birthdate);
+    record.city = capitalizeName(record.city);
+    this.push(record);
     callback();
   }
 }
@@ -59,17 +85,21 @@ class DataTransformer extends Transform {
 class CSVWriter extends Transform {
   constructor(options = {}) {
     super({ objectMode: true });
-    // TODO: Initialize properties
-    // - this.headerWritten = false;
+    this.headerWritten = false;
   }
 
   _transform(record, encoding, callback) {
-    // TODO: Convert object to CSV format
-    // 1. Write headers on first record
-    // 2. Convert record values to CSV line
-    // 3. Handle special characters and quotes
-    // 4. Push CSV line as string
+    const keys = Object.keys(record);
+    if (!this.headerWritten) {
+      this.push(keys.join(",") + "\n");
+      this.headerWritten = true;
+    }
 
+    const values = [];
+    for (const key of keys) {
+      values.push(record[key]);
+    }
+    this.push(values.join(",") + "\n");
     callback();
   }
 }
@@ -92,8 +122,15 @@ function capitalizeName(name) {
   // Examples:
   // "john doe" → "John Doe"
   // "mary-jane smith" → "Mary-Jane Smith"
+  if (!name) return name;
+  
+  let tmp = name.split(' ').map(part => {
+    return part.split('-').map(subPart => {
+      return subPart.charAt(0).toUpperCase() + subPart.slice(1).toLowerCase();
+    }).join('-');
+  });
 
-  return name;
+  return tmp.join(' ');
 }
 
 /**
@@ -106,6 +143,9 @@ function normalizeEmail(email) {
   // 1. Convert to lowercase
   // 2. Validate basic email format (contains @ and .)
   // 3. Return normalized email or original if invalid
+  if (!email.includes('@') || !email.includes('.')) return email;
+
+  email = email.toLowerCase();
 
   return email;
 }
@@ -121,8 +161,11 @@ function formatPhone(phone) {
   // 2. Check if exactly 10 digits
   // 3. Format as (XXX) XXX-XXXX
   // 4. Return "INVALID" if not valid
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length !== 10) return "INVALID";
 
-  return phone;
+  const formatted = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  return formatted;
 }
 
 /**
@@ -139,8 +182,16 @@ function standardizeDate(date) {
   // 2. Convert to YYYY-MM-DD format
   // 3. Validate date is real
   // 4. Return original if invalid
+  const parsedDate = new Date(date);
+  if (isNaN(parsedDate.getTime())) {
+    return date; // Invalid date, return original
+  }
 
-  return date;
+  const year = parsedDate.getFullYear();
+  const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+  const day = String(parsedDate.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
 }
 
 /**
@@ -159,8 +210,9 @@ async function processCSVFile(inputPath, outputPath) {
   // 6. Return promise that resolves when complete
 
   try {
-    // Implementation goes here
-    console.log("CSV processing not implemented yet");
+    const input = fs.createReadStream(inputPath);
+    const output = fs.createWriteStream(outputPath);
+    await pipeline(input, new CSVParser(), new DataTransformer(), new CSVWriter(), output);
   } catch (error) {
     throw new Error(`Failed to process CSV file: ${error.message}`);
   }
@@ -170,9 +222,13 @@ async function processCSVFile(inputPath, outputPath) {
  * Create sample input data for testing
  */
 function createSampleData() {
-  // TODO: Create data directory and sample CSV file
-  // 1. Create 'data' directory if it doesn't exist
-  // 2. Write sample CSV data as specified in task description
+  if (!fs.existsSync("data")) fs.mkdirSync("data", { recursive: true });
+  const sample = "name,email,phone,birthdate,city\n" +
+    "john doe,JOHN.DOE@EXAMPLE.COM,1234567890,12/25/1990,new york\n" +
+    "jane smith,Jane.Smith@Gmail.Com,555-123-4567,1985-03-15,los angeles\n" +
+    "bob johnson,BOB@TEST.COM,invalid-phone,03/22/1992,chicago\n" +
+    "alice brown,alice.brown@company.org,9876543210,1988/07/04,houston";
+  fs.writeFileSync("data/users.csv", sample);
 }
 
 // Export classes and functions

@@ -23,9 +23,12 @@ function parseBody(req) {
   return new Promise((resolve, reject) => {
     let body = "";
 
-    // Implementation goes here
-    console.log("Body parsing not implemented yet");
-    resolve({});
+    req.on("data", (chunk) => body += chunk);
+    req.on("end", () => {
+      if (!body) return resolve({});
+      try { resolve(JSON.parse(body)); } catch (error) { reject(new Error("Invalid JSON")); }
+    });
+    req.on("error", reject);
   });
 }
 
@@ -45,8 +48,11 @@ function parsePathParams(pattern, path) {
 
   const params = {};
 
-  // Implementation goes here
-  console.log("Path params parsing not implemented yet");
+  const patternParts = pattern.split("/");
+  const pathParts = path.split("/");
+  for (let i = 0; i < patternParts.length; i += 1) {
+    if (patternParts[i].startsWith(":")) params[patternParts[i].slice(1)] = pathParts[i];
+  }
   return params;
 }
 
@@ -70,8 +76,8 @@ function sendResponse(res, statusCode, data) {
   // - Access-Control-Allow-Methods: GET, POST, PUT, DELETE
   // - Access-Control-Allow-Headers: Content-Type
 
-  console.log("Response sending not implemented yet");
-  res.end();
+  res.writeHead(statusCode, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" });
+  res.end(JSON.stringify(data));
 }
 
 /**
@@ -105,8 +111,19 @@ function validateTodo(todoData, isUpdate = false) {
   // - Optional field
   // - Must be boolean if provided
 
-  console.log("Todo validation not implemented yet");
-  return { isValid: true, errors };
+  if (!isUpdate && (!todoData.title || typeof todoData.title !== "string" || todoData.title.trim().length === 0 || todoData.title.length > 100)) {
+    errors.push("Title is required and must be 1-100 characters");
+  }
+  if (isUpdate && todoData.title !== undefined && (typeof todoData.title !== "string" || todoData.title.trim().length === 0 || todoData.title.length > 100)) {
+    errors.push("Title is invalid");
+  }
+  if (todoData.description !== undefined && (typeof todoData.description !== "string" || todoData.description.length > 500)) {
+    errors.push("Description is invalid");
+  }
+  if (todoData.completed !== undefined && typeof todoData.completed !== "boolean") {
+    errors.push("Completed must be boolean");
+  }
+  return { isValid: errors.length === 0, errors };
 }
 
 /**
@@ -137,11 +154,8 @@ class TodoServer {
     // 2. Include variety: completed/incomplete, different dates
     // 3. Set proper id sequence for new todos
 
-    const sampleTodos = [
-      // Add sample todos here
-    ];
-
-    console.log("Sample data initialization not implemented yet");
+    const now = new Date();
+    this.todos = [{ id: this.nextId++, title: "Learn Node.js", description: "Study HTTP", completed: false, createdAt: now, updatedAt: now }, { id: this.nextId++, title: "Build API", description: "Create a todo server", completed: true, createdAt: now, updatedAt: now }];
   }
 
   /**
@@ -154,7 +168,8 @@ class TodoServer {
     // 3. Log server startup message
     // 4. Handle server errors
 
-    console.log("Server start not implemented yet");
+    this.server = http.createServer((req, res) => this.handleRequest(req, res));
+    this.server.listen(this.port, () => console.log(`Server running on http://localhost:${this.port}`));
   }
 
   /**
@@ -175,22 +190,16 @@ class TodoServer {
       const { pathname, query } = parsedUrl;
       const method = req.method;
 
-      console.log(
-        `${method} ${pathname} - Request handling not implemented yet`
-      );
-
-      // Route to appropriate handler based on method and path
-      // GET /todos -> getAllTodos
-      // GET /todos/:id -> getTodoById
-      // POST /todos -> createTodo
-      // PUT /todos/:id -> updateTodo
-      // DELETE /todos/:id -> deleteTodo
-      // OPTIONS -> handleCORS
-
-      sendResponse(res, 501, {
-        success: false,
-        error: "Request handling not implemented yet",
-      });
+      if (method === "OPTIONS") return this.handleCORS(req, res);
+      if (pathname === "/todos" && method === "GET") return this.getAllTodos(req, res, query);
+      if (pathname === "/todos" && method === "POST") return this.createTodo(req, res);
+      if (pathname.match(/^\/todos\/[^/]+$/)) {
+        const params = parsePathParams("/todos/:id", pathname);
+        if (method === "GET") return this.getTodoById(req, res, params);
+        if (method === "PUT") return this.updateTodo(req, res, params);
+        if (method === "DELETE") return this.deleteTodo(req, res, params);
+      }
+      sendResponse(res, 404, { success: false, error: "Route not found" });
     } catch (error) {
       console.error("Request handling error:", error);
       sendResponse(res, 500, {
@@ -213,11 +222,14 @@ class TodoServer {
     // 3. Return success response with data and count
     // 4. Handle query parameter validation
 
-    console.log("Get all todos not implemented yet");
-    sendResponse(res, 501, {
-      success: false,
-      error: "Get all todos not implemented yet",
-    });
+    let todos = this.todos;
+    if (query.completed === "true") {
+      todos = todos.filter((todo) => todo.completed === true);
+    }
+    if (query.completed === "false") {
+      todos = todos.filter((todo) => todo.completed === false);
+    }
+    sendResponse(res, 200, { success: true, data: todos, count: todos.length });
   }
 
   /**
@@ -234,11 +246,9 @@ class TodoServer {
     // 4. Return success response with todo data
     // 5. Handle invalid ID format
 
-    console.log("Get todo by ID not implemented yet");
-    sendResponse(res, 501, {
-      success: false,
-      error: "Get todo by ID not implemented yet",
-    });
+    const todo = this.findTodoById(params.id);
+    if (!todo) return sendResponse(res, 404, { success: false, error: "Todo not found" });
+    sendResponse(res, 200, { success: true, data: todo });
   }
 
   /**
@@ -255,11 +265,12 @@ class TodoServer {
     // 5. Return 201 with created todo
     // 6. Handle validation errors
 
-    console.log("Create todo not implemented yet");
-    sendResponse(res, 501, {
-      success: false,
-      error: "Create todo not implemented yet",
-    });
+    try {
+      const body = await parseBody(req); const validation = validateTodo(body);
+      if (!validation.isValid) return sendResponse(res, 400, { success: false, error: validation.errors.join(", ") });
+      const now = new Date(); const todo = { id: this.generateNextId(), title: body.title.trim(), description: body.description || "", completed: body.completed || false, createdAt: now, updatedAt: now };
+      this.todos.push(todo); sendResponse(res, 201, { success: true, data: todo });
+    } catch (error) { sendResponse(res, 400, { success: false, error: error.message }); }
   }
 
   /**
@@ -279,11 +290,8 @@ class TodoServer {
     // 7. Return updated todo
     // 8. Handle not found and validation errors
 
-    console.log("Update todo not implemented yet");
-    sendResponse(res, 501, {
-      success: false,
-      error: "Update todo not implemented yet",
-    });
+    const index = this.findTodoIndexById(params.id); if (index < 0) return sendResponse(res, 404, { success: false, error: "Todo not found" });
+    try { const body = await parseBody(req); const validation = validateTodo(body, true); if (!validation.isValid) return sendResponse(res, 400, { success: false, error: validation.errors.join(", ") }); const old = this.todos[index]; this.todos[index] = { ...old, ...body, updatedAt: new Date() }; sendResponse(res, 200, { success: true, data: this.todos[index] }); } catch (error) { sendResponse(res, 400, { success: false, error: error.message }); }
   }
 
   /**
@@ -301,11 +309,7 @@ class TodoServer {
     // 5. Return success message
     // 6. Handle invalid ID format
 
-    console.log("Delete todo not implemented yet");
-    sendResponse(res, 501, {
-      success: false,
-      error: "Delete todo not implemented yet",
-    });
+    const index = this.findTodoIndexById(params.id); if (index < 0) return sendResponse(res, 404, { success: false, error: "Todo not found" }); this.todos.splice(index, 1); sendResponse(res, 200, { success: true, message: "Todo deleted successfully" });
   }
 
   /**
@@ -319,7 +323,6 @@ class TodoServer {
     // 2. Return 204 No Content
     // 3. Handle preflight request properly
 
-    console.log("CORS handling not implemented yet");
     sendResponse(res, 204, {});
   }
 
@@ -335,8 +338,7 @@ class TodoServer {
     // 3. Return found todo or null
     // 4. Handle invalid ID format
 
-    const numId = parseInt(id, 10);
-    return null; // Placeholder
+    const numId = parseInt(id, 10); return this.todos.find((todo) => todo.id === numId) || null;
   }
 
   /**
@@ -350,8 +352,7 @@ class TodoServer {
     // 2. Find index in todos array
     // 3. Return index or -1 if not found
 
-    const numId = parseInt(id, 10);
-    return -1; // Placeholder
+    const numId = parseInt(id, 10); return this.todos.findIndex((todo) => todo.id === numId);
   }
 
   /**

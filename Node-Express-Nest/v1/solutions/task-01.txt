@@ -17,3 +17,25 @@ From the repository root, run:
 
 The tests exercise the MessageSystem class directly. No npm dependencies
 are required. All 8 tests passed.
+
+Express.js v1 Task 01 — Middleware Playground
+
+The Express application runs logger, timer, and headerInjector in order.
+Logger records the HTTP method, request path, and ISO timestamp. Timer
+logs the elapsed time in milliseconds when the response finishes.
+HeaderInjector adds the X-Powered-By-Course response header with the
+value node-express-nest. Each middleware appends its name to
+req.executionLog and calls next().
+
+GET / returns a welcome message. GET /about returns the application
+name and version. GET /sequence returns the middleware execution log.
+The exported createApp function creates and returns the configured app.
+The server starts only when the implementation file is run directly.
+
+Implementation: solutions/express/task-01.js (relative to Node-Express-Nest/v1).
+
+From the repository root, run:
+  node Node-Express-Nest/v1/solutions/express/task-01.js
+
+Open http://localhost:3000/ in a browser. The routes, response header,
+and console logs were manually checked by the author.

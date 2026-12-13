@@ -1,0 +1,27 @@
+Express.js v1 Task 03 — Centralized Error Handler
+
+The application uses a single error-handling middleware registered after
+all routes. It returns JSON containing status, message, and an ISO timestamp,
+and sets the matching HTTP response status. Missing error details default
+to status 500 and the message Internal Server Error.
+
+AppError extends Error and stores a statusCode, which defaults to 500.
+The exported createApp function creates and returns the configured app.
+The server starts only when the implementation file is run directly.
+
+Routes and expected responses
+- GET /ok returns 200 with success true and Everything is fine.
+- GET /error/sync throws an Error and returns 500 with Something went wrong.
+- GET /error/async throws in an async handler and returns 500 with Async failure.
+- GET /error/custom throws AppError and returns 404 with Resource not found.
+
+Implementation: solutions/express/task-03.js (relative to Node-Express-Nest/v1).
+
+From the repository root, run:
+  node Node-Express-Nest/v1/solutions/express/task-03.js
+
+The application listens at http://localhost:4003.
+Check the routes with an HTTP client and verify both the HTTP status and JSON.
+
+Validation performed: JavaScript syntax check passed. HTTP responses have
+not yet been verified during this review.
